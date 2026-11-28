@@ -4,18 +4,27 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  RefreshControl,
   TouchableOpacity
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import Header from '../components/Header';
 import SearchBar from '../components/SearchBar';
 import TrendingChips from '../components/TrendingChips';
 import FilterSortBar from '../components/FilterSortBar';
 import OfferCard from '../components/OfferCard';
 import SkeletonLoader from '../components/SkeletonLoader';
-import { useTheme } from '../theme/ThemeContext';
+import SavedDealsSection from '../components/SavedDealsSection';
+import RecentSearches from '../components/RecentSearches';
+import StoreComparisonStrip from '../components/StoreComparisonStrip';
+import { extractQueryFromText } from '../utils/dealActions';
+import { loadSavedDealsState, saveDealsState } from '../utils/savedDealsStorage';
+import {
+  loadRecentSearches,
+  addRecentSearch,
+  clearRecentSearches
+} from '../utils/recentSearchesStorage';
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:5000';
 
@@ -29,23 +38,73 @@ const DEFAULT_TRENDING = [
 ];
 
 export default function HomeScreen() {
-  const { theme, spacing, radii, typography } = useTheme();
-
   const [searchQuery, setSearchQuery] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [trendingItems, setTrendingItems] = useState(DEFAULT_TRENDING);
   const [resultData, setResultData] = useState(null);
   const [errorMessage, setErrorMessage] = useState(null);
 
-  // Filters & Sorting state
   const [selectedPlatform, setSelectedPlatform] = useState('ALL');
   const [sortBy, setSortBy] = useState('PRICE_ASC');
 
+  // Saved Deals state
+  const [savedDeals, setSavedDeals] = useState([]);
+  const [savedModalVisible, setSavedModalVisible] = useState(false);
+  const [biometricLockEnabled, setBiometricLockEnabled] = useState(false);
+
+  // Clipboard search suggestion
+  const [clipboardSuggestion, setClipboardSuggestion] = useState(null);
+
+  // Recent searches state
+  const [recentSearches, setRecentSearches] = useState([]);
+
   useEffect(() => {
     initApp();
+    loadSavedDealsState().then((state) => {
+      setSavedDeals(state.deals);
+      setBiometricLockEnabled(state.biometricLockEnabled);
+    });
+    loadRecentSearches().then(setRecentSearches);
+
+    Clipboard.getStringAsync()
+      .then((text) => {
+        if (!text) return;
+        const parsed = extractQueryFromText(text);
+        if (parsed.isProductUrl && parsed.query) {
+          setClipboardSuggestion(parsed);
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  const getDealKey = (item) => item?.id || item?.link || `${item?.platform}-${item?.title}`;
+
+  const isDealSaved = (item) => {
+    const key = getDealKey(item);
+    return savedDeals.some((d) => getDealKey(d) === key);
+  };
+
+  const handleToggleSave = (item) => {
+    if (!item) return;
+    const key = getDealKey(item);
+    const existingIndex = savedDeals.findIndex((d) => getDealKey(d) === key);
+
+    let nextDeals;
+    if (existingIndex >= 0) {
+      nextDeals = savedDeals.filter((_, idx) => idx !== existingIndex);
+    } else {
+      nextDeals = [{ ...item, savedAt: new Date().toISOString() }, ...savedDeals];
+    }
+
+    setSavedDeals(nextDeals);
+    saveDealsState({ deals: nextDeals, biometricLockEnabled });
+  };
+
+  const handleToggleBiometricLock = (nextValue) => {
+    setBiometricLockEnabled(nextValue);
+    saveDealsState({ deals: savedDeals, biometricLockEnabled: nextValue });
+  };
 
   const initApp = async () => {
     try {
@@ -68,6 +127,7 @@ export default function HomeScreen() {
     const cleanQuery = q.trim();
     setActiveQuery(cleanQuery);
     setSearchQuery(cleanQuery);
+    addRecentSearch(cleanQuery, recentSearches).then(setRecentSearches);
 
     try {
       const res = await fetch(`${API_BASE_URL}/api/search?q=${encodeURIComponent(cleanQuery)}`);
@@ -81,24 +141,11 @@ export default function HomeScreen() {
       setErrorMessage('Unable to connect to the server. Please check your internet connection.');
     } finally {
       setIsLoading(false);
-      setIsRefreshing(false);
     }
   };
 
-  const onRefresh = () => {
-    setIsRefreshing(true);
-    if (activeQuery) {
-      handleSearch(activeQuery);
-    } else {
-      initApp();
-      setIsRefreshing(false);
-    }
-  };
-
-  // Get all offers and compute savings vs next cheapest offer
   const allOffers = resultData?.results || resultData?.allDeals || [];
 
-  // Compute savings strictly against next cheapest offer
   const sortedOverall = [...allOffers].filter(o => o.price > 0).sort((a, b) => a.price - b.price);
   const lowestOverall = sortedOverall[0] || null;
   let savingsVsNextText = null;
@@ -113,18 +160,13 @@ export default function HomeScreen() {
     }
   }
 
-  // Filter & Sort listings for display
   const getFilteredOffers = () => {
     let filtered = [...allOffers];
-
-    // Filter by platform
     if (selectedPlatform !== 'ALL') {
       filtered = filtered.filter(
         item => item.platform?.toUpperCase() === selectedPlatform.toUpperCase()
       );
     }
-
-    // Sort by user preference
     if (sortBy === 'PRICE_ASC') {
       filtered.sort((a, b) => a.price - b.price);
     } else if (sortBy === 'PRICE_DESC') {
@@ -134,7 +176,6 @@ export default function HomeScreen() {
     } else if (sortBy === 'RATING_DESC') {
       filtered.sort((a, b) => (b.rating || 0) - (a.rating || 0));
     }
-
     return filtered;
   };
 
@@ -142,114 +183,139 @@ export default function HomeScreen() {
   const hasSearched = Boolean(activeQuery && resultData);
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.colors.background }]}>
-      {/* Top Header */}
-      <Header />
+    <SafeAreaView style={styles.safeArea}>
+      <Header
+        savedCount={savedDeals.length}
+        biometricLockEnabled={biometricLockEnabled}
+        onOpenSaved={() => setSavedModalVisible((prev) => !prev)}
+      />
 
-      {/* Integrated Search Input */}
+      {savedModalVisible ? (
+        <ScrollView style={styles.scrollView}>
+          <SavedDealsSection
+            onClose={() => setSavedModalVisible(false)}
+            savedDeals={savedDeals}
+            onToggleSave={handleToggleSave}
+            biometricLockEnabled={biometricLockEnabled}
+            onToggleBiometricLock={handleToggleBiometricLock}
+          />
+        </ScrollView>
+      ) : (
+        <>
+
       <SearchBar
         value={searchQuery}
         onChangeText={setSearchQuery}
         onSubmit={() => handleSearch(searchQuery)}
         onClear={() => setSearchQuery('')}
+        onPasteSearch={(q) => {
+          setSearchQuery(q);
+          handleSearch(q);
+        }}
         isLoading={isLoading}
       />
 
-      {/* Trending Search Chips (Hidden once a search has been executed) */}
+      {/* Clipboard URL Detected Banner */}
+      {clipboardSuggestion && (
+        <View style={styles.clipboardBanner}>
+          <View style={styles.clipboardLeft}>
+            <Ionicons name="link-outline" size={16} color="#0f766e" />
+            <Text style={styles.clipboardText} numberOfLines={1}>
+              Compare "{clipboardSuggestion.query}"?
+            </Text>
+          </View>
+          <View style={styles.clipboardActions}>
+            <TouchableOpacity
+              style={styles.clipboardCompareBtn}
+              onPress={() => {
+                const q = clipboardSuggestion.query;
+                setClipboardSuggestion(null);
+                handleSearch(q);
+              }}
+              activeOpacity={1}
+            >
+              <Text style={styles.clipboardCompareText}>Compare</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.clipboardDismissBtn}
+              onPress={() => setClipboardSuggestion(null)}
+              activeOpacity={1}
+              accessibilityLabel="Dismiss clipboard suggestion"
+            >
+              <Ionicons name="close" size={16} color="#64748b" />
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      <RecentSearches
+        searches={recentSearches}
+        onSelect={(query) => handleSearch(query)}
+        onClear={() => clearRecentSearches().then(setRecentSearches)}
+        visible={!hasSearched && !isLoading}
+      />
+
       <TrendingChips
         trendingItems={trendingItems}
         onSelect={(query) => handleSearch(query)}
         visible={!hasSearched && !isLoading}
       />
 
-      <ScrollView
-        style={styles.scrollView}
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefreshing}
-            onRefresh={onRefresh}
-            tintColor={theme.colors.accent}
-            colors={[theme.colors.accent]}
-          />
-        }
-      >
-        {/* Loading Skeleton */}
+      <ScrollView style={styles.scrollView}>
         {isLoading && <SkeletonLoader count={4} />}
 
-        {/* Inline Error Notice */}
         {errorMessage && !isLoading && (
-          <View
-            style={[
-              styles.errorCard,
-              {
-                backgroundColor: theme.colors.dangerBg,
-                borderColor: theme.colors.dangerBorder,
-                borderRadius: radii.md
-              }
-            ]}
-          >
+          <View style={styles.errorCard}>
             <View style={styles.errorHeader}>
-              <Ionicons name="alert-circle-outline" size={18} color={theme.colors.danger} />
-              <Text style={[styles.errorTitle, { color: theme.colors.danger, fontSize: typography.fontSizes.sm }]}>
-                Scraping Request Incomplete
-              </Text>
+              <Ionicons name="alert-circle-outline" size={18} color="#b91c1c" />
+              <Text style={styles.errorTitle}>Scraping Request Incomplete</Text>
             </View>
-            <Text style={[styles.errorDesc, { color: theme.colors.textSecondary, fontSize: typography.fontSizes.sm }]}>
-              {errorMessage}
-            </Text>
+            <Text style={styles.errorDesc}>{errorMessage}</Text>
             <TouchableOpacity
-              style={[
-                styles.retryBtn,
-                {
-                  borderColor: theme.colors.dangerBorder,
-                  borderRadius: radii.xs,
-                  backgroundColor: theme.colors.surface
-                }
-              ]}
+              style={styles.retryBtn}
               onPress={() => handleSearch(activeQuery || searchQuery)}
+              activeOpacity={1}
               accessibilityRole="button"
             >
-              <Ionicons name="refresh-outline" size={14} color={theme.colors.danger} />
-              <Text style={[styles.retryText, { color: theme.colors.danger, fontSize: typography.fontSizes.xs }]}>
-                Retry Search
-              </Text>
+              <Ionicons name="refresh-outline" size={14} color="#b91c1c" />
+              <Text style={styles.retryText}>Retry Search</Text>
             </TouchableOpacity>
           </View>
         )}
 
-        {/* Search Results */}
         {resultData && !isLoading && (
           <>
-            {/* Results Summary Bar */}
-            <View style={[styles.resultsMetaBar, { borderBottomColor: theme.colors.border }]}>
-              <Text style={[styles.resultsCountText, { color: theme.colors.textPrimary, fontSize: typography.fontSizes.base }]}>
+            <View style={styles.resultsMetaBar}>
+              <Text style={styles.resultsCountText}>
                 {displayOffers.length} {displayOffers.length === 1 ? 'offer' : 'offers'} for "{resultData.query}"
               </Text>
             </View>
 
-            {/* Segmented Platform Filter & Sort Bar */}
+            <StoreComparisonStrip
+              platformComparison={resultData.platformComparison}
+              selectedPlatform={selectedPlatform}
+              onSelectPlatform={setSelectedPlatform}
+            />
+
             <FilterSortBar
               selectedPlatform={selectedPlatform}
               onSelectPlatform={setSelectedPlatform}
               sortBy={sortBy}
               onSelectSort={setSortBy}
-              totalResults={displayOffers.length}
             />
 
-            {/* Unified Offer List (Best deal on top, followed by other offers) */}
             <View style={styles.offersList}>
               {displayOffers.length === 0 ? (
-                <View style={[styles.noPlatformMatch, { backgroundColor: theme.colors.surface, borderRadius: radii.md, borderColor: theme.colors.border }]}>
-                  <Text style={[styles.noMatchText, { color: theme.colors.textSecondary, fontSize: typography.fontSizes.sm }]}>
+                <View style={styles.noPlatformMatch}>
+                  <Text style={styles.noMatchText}>
                     No matching offers found on {selectedPlatform}.
                   </Text>
                   <TouchableOpacity
-                    style={[styles.resetFilterBtn, { borderColor: theme.colors.border, borderRadius: radii.xs }]}
+                    style={styles.resetFilterBtn}
                     onPress={() => setSelectedPlatform('ALL')}
+                    activeOpacity={1}
                   >
-                    <Text style={[styles.resetFilterText, { color: theme.colors.accent, fontSize: typography.fontSizes.xs }]}>
-                      Show all stores
-                    </Text>
+                    <Text style={styles.resetFilterText}>Show all stores</Text>
                   </TouchableOpacity>
                 </View>
               ) : (
@@ -261,6 +327,8 @@ export default function HomeScreen() {
                       item={item}
                       isLowestPrice={isTopDeal}
                       savingsVsNext={isTopDeal ? savingsVsNextText : null}
+                      isSaved={isDealSaved(item)}
+                      onToggleSave={handleToggleSave}
                     />
                   );
                 })
@@ -269,25 +337,13 @@ export default function HomeScreen() {
           </>
         )}
 
-        {/* Empty State when no search active */}
         {!resultData && !isLoading && !errorMessage && (
           <View style={styles.emptyContainer}>
-            <View
-              style={[
-                styles.emptyIconWrapper,
-                {
-                  backgroundColor: theme.colors.surfaceSubtle,
-                  borderColor: theme.colors.border,
-                  borderRadius: radii.full
-                }
-              ]}
-            >
-              <Ionicons name="search-outline" size={32} color={theme.colors.textMuted} />
+            <View style={styles.emptyIconWrapper}>
+              <Ionicons name="search-outline" size={32} color="#64748b" />
             </View>
-            <Text style={[styles.emptyTitle, { color: theme.colors.textPrimary, fontSize: typography.fontSizes.lg }]}>
-              Compare Live Prices
-            </Text>
-            <Text style={[styles.emptySubtitle, { color: theme.colors.textMuted, fontSize: typography.fontSizes.sm }]}>
+            <Text style={styles.emptyTitle}>Compare Live Prices</Text>
+            <Text style={styles.emptySubtitle}>
               Search for any electronics, phone, laptop or accessories. PriceTrail checks Amazon, Flipkart and Snapdeal concurrently to surface the best available price.
             </Text>
           </View>
@@ -295,22 +351,72 @@ export default function HomeScreen() {
 
         <View style={{ height: 32 }} />
       </ScrollView>
+        </>
+      )}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: {
-    flex: 1
+    flex: 1,
+    backgroundColor: '#f8fafc'
   },
   scrollView: {
     flex: 1
+  },
+  clipboardBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginHorizontal: 16,
+    marginVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: '#f0fdfa',
+    borderColor: '#99f6e4',
+    borderWidth: 1,
+    borderRadius: 8
+  },
+  clipboardLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    marginRight: 8
+  },
+  clipboardText: {
+    fontSize: 12,
+    color: '#0f766e',
+    fontWeight: '500'
+  },
+  clipboardActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6
+  },
+  clipboardCompareBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    backgroundColor: '#0f766e',
+    borderRadius: 4
+  },
+  clipboardCompareText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#ffffff'
+  },
+  clipboardDismissBtn: {
+    padding: 4
   },
   errorCard: {
     marginHorizontal: 16,
     marginVertical: 12,
     padding: 14,
-    borderWidth: 1
+    backgroundColor: '#fef2f2',
+    borderColor: '#fecaca',
+    borderWidth: 1,
+    borderRadius: 8
   },
   errorHeader: {
     flexDirection: 'row',
@@ -319,9 +425,13 @@ const styles = StyleSheet.create({
     marginBottom: 4
   },
   errorTitle: {
-    fontWeight: '600'
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#b91c1c'
   },
   errorDesc: {
+    fontSize: 13,
+    color: '#475569',
     lineHeight: 18,
     marginBottom: 10
   },
@@ -331,12 +441,17 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 6,
+    borderColor: '#fecaca',
     borderWidth: 1,
+    borderRadius: 4,
+    backgroundColor: '#ffffff',
     alignSelf: 'flex-start',
     minHeight: 36
   },
   retryText: {
-    fontWeight: '600'
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#b91c1c'
   },
   resultsMetaBar: {
     flexDirection: 'row',
@@ -344,10 +459,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#e2e8f0'
   },
   resultsCountText: {
+    fontSize: 15,
     fontWeight: '600',
+    color: '#0f172a',
     letterSpacing: -0.2
   },
   offersList: {
@@ -356,21 +474,30 @@ const styles = StyleSheet.create({
   noPlatformMatch: {
     marginHorizontal: 16,
     padding: 24,
+    backgroundColor: '#ffffff',
+    borderColor: '#e2e8f0',
+    borderRadius: 8,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12
   },
   noMatchText: {
-    textAlign: 'center'
+    textAlign: 'center',
+    fontSize: 13,
+    color: '#475569'
   },
   resetFilterBtn: {
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderWidth: 1
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 4
   },
   resetFilterText: {
-    fontWeight: '600'
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#0f766e'
   },
   emptyContainer: {
     paddingHorizontal: 32,
@@ -381,18 +508,25 @@ const styles = StyleSheet.create({
   emptyIconWrapper: {
     width: 64,
     height: 64,
+    borderRadius: 32,
+    backgroundColor: '#f1f5f9',
+    borderColor: '#e2e8f0',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     marginBottom: 16
   },
   emptyTitle: {
+    fontSize: 17,
     fontWeight: '700',
+    color: '#0f172a',
     marginBottom: 8,
     letterSpacing: -0.2
   },
   emptySubtitle: {
     textAlign: 'center',
+    fontSize: 13,
+    color: '#64748b',
     lineHeight: 20
   }
 });

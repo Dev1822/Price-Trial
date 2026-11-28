@@ -1,40 +1,39 @@
 import React from 'react';
-import { View, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../theme/ThemeContext';
+import * as Clipboard from 'expo-clipboard';
+import { extractQueryFromText } from '../utils/dealActions';
 
-export default function SearchBar({ value, onChangeText, onSubmit, onClear, isLoading }) {
-  const { theme, spacing, radii, typography } = useTheme();
+export default function SearchBar({ value, onChangeText, onSubmit, onClear, onPasteSearch, isLoading }) {
+  const handlePaste = async () => {
+    try {
+      const text = await Clipboard.getStringAsync();
+      const { query } = extractQueryFromText(text);
+      if (!query) return;
+      if (onPasteSearch) {
+        onPasteSearch(query);
+      } else {
+        onChangeText(query);
+      }
+    } catch {
+      // Ignore clipboard read errors
+    }
+  };
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.surface }]}>
-      <View
-        style={[
-          styles.inputWrapper,
-          {
-            backgroundColor: theme.colors.surfaceSubtle,
-            borderColor: theme.colors.border,
-            borderRadius: radii.md
-          }
-        ]}
-      >
+    <View style={styles.container}>
+      <View style={styles.inputWrapper}>
         <Ionicons
           name="search-outline"
           size={20}
-          color={theme.colors.textMuted}
+          color="#64748b"
           style={styles.searchIcon}
         />
 
         <TextInput
-          style={[
-            styles.input,
-            {
-              color: theme.colors.textPrimary,
-              fontSize: typography.fontSizes.base
-            }
-          ]}
+          style={styles.input}
           placeholder="Search products, brands or models..."
-          placeholderTextColor={theme.colors.textMuted}
+          placeholderTextColor="#64748b"
           value={value}
           onChangeText={onChangeText}
           onSubmitEditing={onSubmit}
@@ -46,17 +45,30 @@ export default function SearchBar({ value, onChangeText, onSubmit, onClear, isLo
         />
 
         {isLoading ? (
-          <ActivityIndicator size="small" color={theme.colors.accent} style={styles.actionIcon} />
+          <View style={styles.loadingWrapper}>
+            <Ionicons name="sync-outline" size={18} color="#0f766e" />
+          </View>
         ) : value.length > 0 ? (
           <TouchableOpacity
             onPress={onClear}
             style={styles.actionButton}
+            activeOpacity={1}
             accessibilityLabel="Clear search text"
             accessibilityRole="button"
           >
-            <Ionicons name="close-circle" size={18} color={theme.colors.textMuted} />
+            <Ionicons name="close-circle" size={18} color="#64748b" />
           </TouchableOpacity>
-        ) : null}
+        ) : (
+          <TouchableOpacity
+            onPress={handlePaste}
+            style={styles.actionButton}
+            activeOpacity={1}
+            accessibilityLabel="Paste product link or query from clipboard"
+            accessibilityRole="button"
+          >
+            <Ionicons name="clipboard-outline" size={18} color="#64748b" />
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
@@ -65,14 +77,18 @@ export default function SearchBar({ value, onChangeText, onSubmit, onClear, isLo
 const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 16,
-    paddingVertical: 12
+    paddingVertical: 12,
+    backgroundColor: '#ffffff'
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
     height: 48,
     paddingHorizontal: 12,
-    borderWidth: 1
+    backgroundColor: '#f1f5f9',
+    borderColor: '#e2e8f0',
+    borderWidth: 1,
+    borderRadius: 8
   },
   searchIcon: {
     marginRight: 8
@@ -80,10 +96,16 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     height: '100%',
-    paddingVertical: 0
+    paddingVertical: 0,
+    fontSize: 15,
+    color: '#0f172a'
   },
-  actionIcon: {
-    marginLeft: 8
+  loadingWrapper: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 6
   },
   actionButton: {
     width: 44,

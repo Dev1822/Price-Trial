@@ -1,102 +1,17 @@
-import React, { useEffect, useRef } from 'react';
-import { View, StyleSheet, Animated } from 'react-native';
-import { useTheme } from '../theme/ThemeContext';
+import React from 'react';
+import { View, StyleSheet } from 'react-native';
 
 export default function SkeletonLoader({ count = 4 }) {
-  const { theme, radii } = useTheme();
-  const opacityAnim = useRef(new Animated.Value(0.4)).current;
-
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(opacityAnim, {
-          toValue: 0.8,
-          duration: 750,
-          useNativeDriver: true
-        }),
-        Animated.timing(opacityAnim, {
-          toValue: 0.4,
-          duration: 750,
-          useNativeDriver: true
-        })
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, []);
-
   return (
     <View style={styles.container}>
       {Array.from({ length: count }).map((_, i) => (
-        <View
-          key={i}
-          style={[
-            styles.card,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.border,
-              borderRadius: radii.lg
-            }
-          ]}
-        >
-          {/* Skeleton Thumbnail */}
-          <Animated.View
-            style={[
-              styles.imageSkeleton,
-              {
-                backgroundColor: theme.colors.surfaceSubtle,
-                borderRadius: radii.md,
-                opacity: opacityAnim
-              }
-            ]}
-          />
-
-          {/* Skeleton Content */}
+        <View key={i} style={styles.card}>
+          <View style={styles.imageSkeleton} />
           <View style={styles.contentSkeleton}>
-            {/* Store and Rating line */}
-            <Animated.View
-              style={[
-                styles.lineSm,
-                {
-                  backgroundColor: theme.colors.surfaceSubtle,
-                  borderRadius: radii.xs,
-                  opacity: opacityAnim
-                }
-              ]}
-            />
-            {/* Title Line 1 */}
-            <Animated.View
-              style={[
-                styles.lineLg,
-                {
-                  backgroundColor: theme.colors.surfaceSubtle,
-                  borderRadius: radii.xs,
-                  opacity: opacityAnim
-                }
-              ]}
-            />
-            {/* Title Line 2 */}
-            <Animated.View
-              style={[
-                styles.lineMd,
-                {
-                  backgroundColor: theme.colors.surfaceSubtle,
-                  borderRadius: radii.xs,
-                  opacity: opacityAnim
-                }
-              ]}
-            />
-            {/* Price Line */}
-            <Animated.View
-              style={[
-                styles.priceLine,
-                {
-                  backgroundColor: theme.colors.surfaceSubtle,
-                  borderRadius: radii.xs,
-                  opacity: opacityAnim
-                }
-              ]}
-            />
+            <View style={styles.lineSm} />
+            <View style={styles.lineLg} />
+            <View style={styles.lineMd} />
+            <View style={styles.priceLine} />
           </View>
         </View>
       ))}
@@ -110,36 +25,49 @@ const styles = StyleSheet.create({
   },
   card: {
     flexDirection: 'row',
-    alignItems: 'center',
     marginHorizontal: 16,
     marginBottom: 10,
     padding: 12,
+    backgroundColor: '#ffffff',
+    borderColor: '#e2e8f0',
     borderWidth: 1,
+    borderRadius: 12,
     gap: 12
   },
   imageSkeleton: {
-    width: 76,
-    height: 76
+    width: 72,
+    height: 72,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 8
   },
   contentSkeleton: {
     flex: 1,
-    gap: 8
+    justifyContent: 'center',
+    gap: 6
   },
   lineSm: {
-    width: '35%',
-    height: 10
+    width: '30%',
+    height: 10,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 4
   },
   lineLg: {
-    width: '90%',
-    height: 14
+    width: '85%',
+    height: 12,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 4
   },
   lineMd: {
-    width: '65%',
-    height: 14
+    width: '60%',
+    height: 12,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 4
   },
   priceLine: {
     width: '40%',
-    height: 18,
+    height: 16,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 4,
     marginTop: 2
   }
 });

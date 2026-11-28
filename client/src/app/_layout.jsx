@@ -2,32 +2,20 @@ import React from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ThemeProvider, useTheme } from '../theme/ThemeContext';
-
-function RootNavigation() {
-  const { theme } = useTheme();
-
-  return (
-    <>
-      <StatusBar style="dark" backgroundColor={theme.colors.background} />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: theme.colors.background }
-        }}
-      >
-        <Stack.Screen name="index" />
-      </Stack>
-    </>
-  );
-}
 
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <ThemeProvider>
-        <RootNavigation />
-      </ThemeProvider>
+      <StatusBar style="dark" backgroundColor="#f8fafc" />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: 'none',
+          contentStyle: { backgroundColor: '#f8fafc' }
+        }}
+      >
+        <Stack.Screen name="index" />
+      </Stack>
     </SafeAreaProvider>
   );
 }

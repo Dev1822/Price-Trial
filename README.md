@@ -42,36 +42,28 @@ PriceTrail/
 │   │       ├── ThemeContext.jsx
 │   │       └── tokens.js
 │   ├── app.json
+│   ├── eas.json
 │   └── package.json
 │
 ├── server/                           # Node.js + Express Backend
 │   ├── src/
 │   │   ├── controllers/              # Route controllers
-│   │   │   ├── compareController.js
-│   │   │   └── productController.js
+│   │   │   └── productController.js  # Search, trending, and health handlers
 │   │   ├── routes/                   # API routes
 │   │   │   └── productRoutes.js
 │   │   ├── scrapers/                 # Live Cheerio web scrapers
-│   │   │   ├── amazonScraper.js      # Amazon scraper with ASIN extraction
-│   │   │   ├── flipkartScraper.js    # Flipkart list/grid scraper
+│   │   │   ├── amazonScraper.js      # Amazon scraper
+│   │   │   ├── flipkartScraper.js    # Flipkart scraper
 │   │   │   └── snapdealScraper.js    # Snapdeal scraper
 │   │   ├── services/                 # Matching & pricing services
-│   │   │   ├── pricing/
-│   │   │   │   ├── calculateDealScore.js
-│   │   │   │   └── comparePrices.js
-│   │   │   └── productMatching/
-│   │   │       ├── calculateRelevance.js
-│   │   │       ├── classifyProduct.js
-│   │   │       ├── extractAttributes.js
-│   │   │       ├── filterProducts.js
-│   │   │       ├── matchVariants.js
-│   │   │       └── normalizeTitle.js
+│   │   │   ├── comparePrices.js      # Concurrent multi-store comparison orchestrator
+│   │   │   └── productMatcher.js     # Unified relevance scoring & accessory filtering
 │   │   ├── utils/                    # Headers & parsing utilities
 │   │   │   ├── headers.js
 │   │   │   └── parser.js
-│   │   └── index.js
-│   ├── package.json
-│   └── index.js
+│   │   └── index.js                  # Express app setup
+│   ├── index.js                      # Root entry point (nodemon index.js)
+│   └── package.json
 │
 ├── .gitignore
 └── README.md

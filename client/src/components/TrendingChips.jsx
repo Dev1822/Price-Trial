@@ -1,17 +1,12 @@
 import React from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
-import { useTheme } from '../theme/ThemeContext';
 
 export default function TrendingChips({ trendingItems, onSelect, visible = true }) {
-  const { theme, spacing, radii, typography } = useTheme();
-
   if (!visible || !trendingItems || trendingItems.length === 0) return null;
 
   return (
-    <View style={[styles.container, { borderBottomColor: theme.colors.border }]}>
-      <Text style={[styles.label, { color: theme.colors.textMuted, fontSize: typography.fontSizes.xs }]}>
-        Popular
-      </Text>
+    <View style={styles.container}>
+      <Text style={styles.label}>Popular</Text>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -20,21 +15,11 @@ export default function TrendingChips({ trendingItems, onSelect, visible = true 
         {trendingItems.map((item) => (
           <TouchableOpacity
             key={item.id}
-            style={[
-              styles.chip,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.border,
-                borderRadius: radii.sm
-              }
-            ]}
+            style={styles.chip}
             onPress={() => onSelect(item.query)}
-            activeOpacity={0.7}
-            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+            activeOpacity={1}
           >
-            <Text style={[styles.chipText, { color: theme.colors.textSecondary, fontSize: typography.fontSizes.sm }]}>
-              {item.title}
-            </Text>
+            <Text style={styles.chipText}>{item.title}</Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
@@ -45,12 +30,16 @@ export default function TrendingChips({ trendingItems, onSelect, visible = true 
 const styles = StyleSheet.create({
   container: {
     paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth
+    backgroundColor: '#ffffff',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#e2e8f0'
   },
   label: {
     paddingHorizontal: 16,
     marginBottom: 8,
+    fontSize: 11,
     fontWeight: '600',
+    color: '#64748b',
     textTransform: 'uppercase',
     letterSpacing: 0.5
   },
@@ -61,11 +50,16 @@ const styles = StyleSheet.create({
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 8,
+    backgroundColor: '#ffffff',
+    borderColor: '#e2e8f0',
     borderWidth: 1,
+    borderRadius: 6,
     minHeight: 36,
     justifyContent: 'center'
   },
   chipText: {
-    fontWeight: '500'
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#475569'
   }
 });

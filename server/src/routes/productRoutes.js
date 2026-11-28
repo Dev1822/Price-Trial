@@ -1,17 +1,9 @@
-/**
- * productRoutes.js
- * 
- * Express routes for product comparison, matching, and trending searches.
- */
-
 const express = require('express');
 const router = express.Router();
-const { searchAndMatchProducts } = require('../controllers/productController');
-const { handleTrending, handleHealth } = require('../controllers/compareController');
+const { handleSearch, handleTrending } = require('../controllers/productController');
 
-router.get('/search', searchAndMatchProducts);
-router.post('/compare', searchAndMatchProducts);
+router.get('/search', handleSearch);
+router.post('/compare', handleSearch);
 router.get('/trending', handleTrending);
-router.get('/health', handleHealth);
 
 module.exports = router;

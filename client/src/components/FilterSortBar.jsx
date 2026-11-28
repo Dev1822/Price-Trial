@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Modal } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../theme/ThemeContext';
 
 export const SORT_OPTIONS = [
   { key: 'PRICE_ASC', label: 'Price: Low to High' },
@@ -17,308 +16,232 @@ export const PLATFORM_OPTIONS = [
   { key: 'SNAPDEAL', label: 'Snapdeal' }
 ];
 
+const PLATFORM_DOTS = {
+  AMAZON: '#ea580c',
+  FLIPKART: '#2563eb',
+  SNAPDEAL: '#dc2626'
+};
+
+function DropdownSheet({ visible, title, options, selectedKey, onSelect, onClose }) {
+  if (!visible) return null;
+
+  return (
+    <View style={styles.dropdownContainer}>
+      <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose} />
+      <View style={styles.sheetCard}>
+        <View style={styles.sheetHeader}>
+          <Text style={styles.sheetTitle}>{title}</Text>
+          <TouchableOpacity onPress={onClose} activeOpacity={1} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Ionicons name="close" size={18} color="#64748b" />
+          </TouchableOpacity>
+        </View>
+        {options.map((opt) => {
+          const isSelected = selectedKey === opt.key;
+          return (
+            <TouchableOpacity
+              key={opt.key}
+              style={[styles.optionRow, isSelected && styles.optionSelected]}
+              onPress={() => { onSelect(opt.key); onClose(); }}
+              activeOpacity={1}
+            >
+              <View style={styles.optionLeft}>
+                {opt.dotColor ? (
+                  <View style={[styles.brandDot, { backgroundColor: opt.dotColor }]} />
+                ) : (
+                  <Ionicons name="funnel-outline" size={14} color="#475569" />
+                )}
+                <Text style={[styles.optionText, isSelected && styles.optionTextSelected]}>
+                  {opt.label}
+                </Text>
+              </View>
+              {isSelected && <Ionicons name="checkmark-outline" size={16} color="#0f766e" />}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 export default function FilterSortBar({
   selectedPlatform,
   onSelectPlatform,
   sortBy,
-  onSelectSort,
-  totalResults
+  onSelectSort
 }) {
-  const { theme, radii, typography } = useTheme();
-  const [platformModalVisible, setPlatformModalVisible] = useState(false);
-  const [sortModalVisible, setSortModalVisible] = useState(false);
+  const [platformOpen, setPlatformOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
 
   const currentPlatform = PLATFORM_OPTIONS.find(p => p.key === selectedPlatform) || PLATFORM_OPTIONS[0];
   const currentSort = SORT_OPTIONS.find(o => o.key === sortBy) || SORT_OPTIONS[0];
 
-  const getPlatformDotColor = (key) => {
-    switch (key?.toLowerCase()) {
-      case 'amazon':
-        return theme.colors.platforms.amazon;
-      case 'flipkart':
-        return theme.colors.platforms.flipkart;
-      case 'snapdeal':
-        return theme.colors.platforms.snapdeal;
-      default:
-        return null;
-    }
+  const platformOptionsWithDots = PLATFORM_OPTIONS.map(opt => ({
+    ...opt,
+    dotColor: PLATFORM_DOTS[opt.key] || null
+  }));
+
+  const handleTogglePlatform = () => {
+    setSortOpen(false);
+    setPlatformOpen(prev => !prev);
+  };
+
+  const handleToggleSort = () => {
+    setPlatformOpen(false);
+    setSortOpen(prev => !prev);
   };
 
   return (
-    <View style={[styles.container, { borderBottomColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
-      {/* 1. Store Filter Dropdown Trigger */}
-      <TouchableOpacity
-        style={[
-          styles.dropdownTrigger,
-          {
-            borderColor: theme.colors.border,
-            borderRadius: radii.md,
-            backgroundColor: theme.colors.surfaceSubtle
-          }
-        ]}
-        onPress={() => setPlatformModalVisible(true)}
-        accessibilityRole="button"
-        accessibilityLabel={`Filter by store: ${currentPlatform.label}`}
-        hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-      >
-        <View style={styles.triggerContent}>
-          {getPlatformDotColor(currentPlatform.key) ? (
-            <View style={[styles.brandDot, { backgroundColor: getPlatformDotColor(currentPlatform.key) }]} />
-          ) : (
-            <Ionicons name="storefront-outline" size={15} color={theme.colors.textSecondary} />
-          )}
-          <Text
-            style={[styles.triggerText, { color: theme.colors.textPrimary, fontSize: typography.fontSizes.sm }]}
-            numberOfLines={1}
-          >
-            {currentPlatform.key === 'ALL' ? 'All Stores' : currentPlatform.label}
-          </Text>
-        </View>
-        <Ionicons name="chevron-down-outline" size={14} color={theme.colors.textMuted} />
-      </TouchableOpacity>
-
-      {/* 2. Sort Dropdown Trigger */}
-      <TouchableOpacity
-        style={[
-          styles.dropdownTrigger,
-          {
-            borderColor: theme.colors.border,
-            borderRadius: radii.md,
-            backgroundColor: theme.colors.surfaceSubtle
-          }
-        ]}
-        onPress={() => setSortModalVisible(true)}
-        accessibilityRole="button"
-        accessibilityLabel={`Sort by: ${currentSort.label}`}
-        hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-      >
-        <View style={styles.triggerContent}>
-          <Ionicons name="swap-vertical-outline" size={15} color={theme.colors.textSecondary} />
-          <Text
-            style={[styles.triggerText, { color: theme.colors.textPrimary, fontSize: typography.fontSizes.sm }]}
-            numberOfLines={1}
-          >
-            {currentSort.label}
-          </Text>
-        </View>
-        <Ionicons name="chevron-down-outline" size={14} color={theme.colors.textMuted} />
-      </TouchableOpacity>
-
-      {/* Store Picker Modal */}
-      <Modal
-        visible={platformModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPlatformModalVisible(false)}
-      >
+    <View style={styles.wrapper}>
+      <View style={styles.container}>
         <TouchableOpacity
-          style={styles.modalOverlay}
+          style={styles.dropdownTrigger}
+          onPress={handleTogglePlatform}
           activeOpacity={1}
-          onPress={() => setPlatformModalVisible(false)}
         >
-          <View
-            style={[
-              styles.modalSheet,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.border,
-                borderRadius: radii.lg
-              }
-            ]}
-          >
-            <View style={[styles.modalHeader, { borderBottomColor: theme.colors.border }]}>
-              <Text style={[styles.modalTitle, { color: theme.colors.textPrimary, fontSize: typography.fontSizes.base }]}>
-                Filter by Store
-              </Text>
-              <TouchableOpacity
-                onPress={() => setPlatformModalVisible(false)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons name="close" size={20} color={theme.colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-
-            {PLATFORM_OPTIONS.map((opt) => {
-              const isSelected = selectedPlatform === opt.key;
-              const dotColor = getPlatformDotColor(opt.key);
-              return (
-                <TouchableOpacity
-                  key={opt.key}
-                  style={[
-                    styles.optionRow,
-                    { borderBottomColor: theme.colors.border },
-                    isSelected && { backgroundColor: theme.colors.surfaceSubtle }
-                  ]}
-                  onPress={() => {
-                    onSelectPlatform(opt.key);
-                    setPlatformModalVisible(false);
-                  }}
-                >
-                  <View style={styles.optionLeft}>
-                    {dotColor ? (
-                      <View style={[styles.brandDot, { backgroundColor: dotColor }]} />
-                    ) : (
-                      <Ionicons name="storefront-outline" size={15} color={theme.colors.textSecondary} />
-                    )}
-                    <Text
-                      style={[
-                        styles.optionText,
-                        {
-                          color: isSelected ? theme.colors.accent : theme.colors.textPrimary,
-                          fontWeight: isSelected ? '600' : '400',
-                          fontSize: typography.fontSizes.base
-                        }
-                      ]}
-                    >
-                      {opt.label}
-                    </Text>
-                  </View>
-                  {isSelected && (
-                    <Ionicons name="checkmark-outline" size={18} color={theme.colors.accent} />
-                  )}
-                </TouchableOpacity>
-              );
-            })}
+          <View style={styles.triggerContent}>
+            {PLATFORM_DOTS[currentPlatform.key] ? (
+              <View style={[styles.brandDot, { backgroundColor: PLATFORM_DOTS[currentPlatform.key] }]} />
+            ) : (
+              <Ionicons name="storefront-outline" size={15} color="#475569" />
+            )}
+            <Text style={styles.triggerText} numberOfLines={1}>
+              {currentPlatform.key === 'ALL' ? 'All Stores' : currentPlatform.label}
+            </Text>
           </View>
+          <Ionicons name={platformOpen ? 'chevron-up-outline' : 'chevron-down-outline'} size={14} color="#64748b" />
         </TouchableOpacity>
-      </Modal>
 
-      {/* Sort Picker Modal */}
-      <Modal
-        visible={sortModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setSortModalVisible(false)}
-      >
         <TouchableOpacity
-          style={styles.modalOverlay}
+          style={styles.dropdownTrigger}
+          onPress={handleToggleSort}
           activeOpacity={1}
-          onPress={() => setSortModalVisible(false)}
         >
-          <View
-            style={[
-              styles.modalSheet,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.border,
-                borderRadius: radii.lg
-              }
-            ]}
-          >
-            <View style={[styles.modalHeader, { borderBottomColor: theme.colors.border }]}>
-              <Text style={[styles.modalTitle, { color: theme.colors.textPrimary, fontSize: typography.fontSizes.base }]}>
-                Sort Offers
-              </Text>
-              <TouchableOpacity
-                onPress={() => setSortModalVisible(false)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons name="close" size={20} color={theme.colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-
-            {SORT_OPTIONS.map((opt) => {
-              const isSelected = sortBy === opt.key;
-              return (
-                <TouchableOpacity
-                  key={opt.key}
-                  style={[
-                    styles.optionRow,
-                    { borderBottomColor: theme.colors.border },
-                    isSelected && { backgroundColor: theme.colors.surfaceSubtle }
-                  ]}
-                  onPress={() => {
-                    onSelectSort(opt.key);
-                    setSortModalVisible(false);
-                  }}
-                >
-                  <Text
-                    style={[
-                      styles.optionText,
-                      {
-                        color: isSelected ? theme.colors.accent : theme.colors.textPrimary,
-                        fontWeight: isSelected ? '600' : '400',
-                        fontSize: typography.fontSizes.base
-                      }
-                    ]}
-                  >
-                    {opt.label}
-                  </Text>
-                  {isSelected && (
-                    <Ionicons name="checkmark-outline" size={18} color={theme.colors.accent} />
-                  )}
-                </TouchableOpacity>
-              );
-            })}
+          <View style={styles.triggerContent}>
+            <Ionicons name="swap-vertical-outline" size={15} color="#475569" />
+            <Text style={styles.triggerText} numberOfLines={1}>
+              {currentSort.label}
+            </Text>
           </View>
+          <Ionicons name={sortOpen ? 'chevron-up-outline' : 'chevron-down-outline'} size={14} color="#64748b" />
         </TouchableOpacity>
-      </Modal>
+      </View>
+
+      <DropdownSheet
+        visible={platformOpen}
+        title="Filter by Store"
+        options={platformOptionsWithDots}
+        selectedKey={selectedPlatform}
+        onSelect={onSelectPlatform}
+        onClose={() => setPlatformOpen(false)}
+      />
+
+      <DropdownSheet
+        visible={sortOpen}
+        title="Sort Results"
+        options={SORT_OPTIONS}
+        selectedKey={sortBy}
+        onSelect={onSelectSort}
+        onClose={() => setSortOpen(false)}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrapper: {
+    position: 'relative',
+    zIndex: 50
+  },
   container: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: '#ffffff',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#e2e8f0'
   },
   dropdownTrigger: {
     flex: 1,
-    height: 42,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 12,
-    borderWidth: 1
+    height: 40,
+    backgroundColor: '#f1f5f9',
+    borderColor: '#e2e8f0',
+    borderWidth: 1,
+    borderRadius: 8
   },
   triggerContent: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginRight: 6
-  },
-  brandDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4
+    gap: 6,
+    flex: 1
   },
   triggerText: {
+    fontSize: 13,
     fontWeight: '500',
-    letterSpacing: -0.2
+    color: '#0f172a'
   },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    justifyContent: 'center',
-    paddingHorizontal: 24
+  brandDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4
   },
-  modalSheet: {
+  dropdownContainer: {
+    position: 'absolute',
+    top: 52,
+    left: 16,
+    right: 16,
+    zIndex: 100
+  },
+  backdrop: {
+    position: 'fixed',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0
+  },
+  sheetCard: {
+    backgroundColor: '#ffffff',
+    borderColor: '#e2e8f0',
     borderWidth: 1,
+    borderRadius: 10,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    elevation: 6,
     overflow: 'hidden'
   },
-  modalHeader: {
+  sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#e2e8f0',
+    backgroundColor: '#f8fafc'
   },
-  modalTitle: {
-    fontWeight: '600'
+  sheetTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0f172a'
   },
   optionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#f1f5f9'
+  },
+  optionSelected: {
+    backgroundColor: '#f0fdfa'
   },
   optionLeft: {
     flexDirection: 'row',
@@ -326,6 +249,12 @@ const styles = StyleSheet.create({
     gap: 10
   },
   optionText: {
-    letterSpacing: -0.2
+    fontSize: 14,
+    color: '#0f172a',
+    fontWeight: '400'
+  },
+  optionTextSelected: {
+    color: '#0f766e',
+    fontWeight: '600'
   }
 });
