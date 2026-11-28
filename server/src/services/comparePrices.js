@@ -1,12 +1,10 @@
 /**
  * comparePrices.js
  * 
- * Concurrent multi-platform scraping & price comparison orchestrator.
+ * Multi-platform price comparison orchestrator backed by SerpApi Google Shopping.
  */
 
-const { scrapeAmazon } = require('../scrapers/amazonScraper');
-const { scrapeFlipkart } = require('../scrapers/flipkartScraper');
-const { scrapeSnapdeal } = require('../scrapers/snapdealScraper');
+const { fetchShoppingOffers } = require('./serpApiService');
 const { filterAndRankOffers, calculateSavingsSummary } = require('./productMatcher');
 
 async function executePriceComparison(query) {
@@ -17,18 +15,8 @@ async function executePriceComparison(query) {
   const cleanQuery = query.trim();
   const startTime = Date.now();
 
-  // Scrape all 3 e-commerce platforms concurrently
-  const [amazonRes, flipkartRes, snapdealRes] = await Promise.allSettled([
-    scrapeAmazon(cleanQuery),
-    scrapeFlipkart(cleanQuery),
-    scrapeSnapdeal(cleanQuery)
-  ]);
-
-  const rawOffers = [
-    ...(amazonRes.status === 'fulfilled' ? amazonRes.value : []),
-    ...(flipkartRes.status === 'fulfilled' ? flipkartRes.value : []),
-    ...(snapdealRes.status === 'fulfilled' ? snapdealRes.value : [])
-  ];
+  // Fetch offers across Indian e-commerce stores via SerpApi
+  const rawOffers = await fetchShoppingOffers(cleanQuery);
 
   // Filter out irrelevant accessories and mismatching models, then rank
   const results = filterAndRankOffers(rawOffers, cleanQuery);

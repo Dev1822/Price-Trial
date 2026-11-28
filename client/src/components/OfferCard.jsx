@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { copyDealToClipboard, shareDeal } from '../utils/dealActions';
 
 const PLATFORM_DOTS = {
@@ -16,9 +17,21 @@ export default function OfferCard({
   isSaved = false,
   onToggleSave = null
 }) {
+  const router = useRouter();
   const [copied, setCopied] = useState(false);
 
   if (!item) return null;
+
+  const handleOpenDetails = () => {
+    router.push({
+      pathname: '/deal',
+      params: {
+        item: JSON.stringify(item),
+        isLowestPrice: isLowestPrice ? '1' : '0',
+        savingsVsNext: savingsVsNext || ''
+      }
+    });
+  };
 
   const handleOpenStore = () => {
     if (item.link) Linking.openURL(item.link);
@@ -52,7 +65,7 @@ export default function OfferCard({
 
       <TouchableOpacity
         style={styles.cardContent}
-        onPress={handleOpenStore}
+        onPress={handleOpenDetails}
         activeOpacity={1}
       >
         {/* Product Image */}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,13 +9,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
+import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import Header from '../components/Header';
 import SearchBar from '../components/SearchBar';
 import TrendingChips from '../components/TrendingChips';
 import FilterSortBar from '../components/FilterSortBar';
 import OfferCard from '../components/OfferCard';
 import SkeletonLoader from '../components/SkeletonLoader';
-import SavedDealsSection from '../components/SavedDealsSection';
 import RecentSearches from '../components/RecentSearches';
 import StoreComparisonStrip from '../components/StoreComparisonStrip';
 import { extractQueryFromText } from '../utils/dealActions';
@@ -38,6 +38,9 @@ const DEFAULT_TRENDING = [
 ];
 
 export default function HomeScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams();
+
   const [searchQuery, setSearchQuery] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -50,7 +53,6 @@ export default function HomeScreen() {
 
   // Saved Deals state
   const [savedDeals, setSavedDeals] = useState([]);
-  const [savedModalVisible, setSavedModalVisible] = useState(false);
   const [biometricLockEnabled, setBiometricLockEnabled] = useState(false);
 
   // Clipboard search suggestion
@@ -59,12 +61,22 @@ export default function HomeScreen() {
   // Recent searches state
   const [recentSearches, setRecentSearches] = useState([]);
 
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      loadSavedDealsState().then((state) => {
+        if (!active) return;
+        setSavedDeals(state.deals);
+        setBiometricLockEnabled(state.biometricLockEnabled);
+      });
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
+
   useEffect(() => {
     initApp();
-    loadSavedDealsState().then((state) => {
-      setSavedDeals(state.deals);
-      setBiometricLockEnabled(state.biometricLockEnabled);
-    });
     loadRecentSearches().then(setRecentSearches);
 
     Clipboard.getStringAsync()
@@ -77,6 +89,13 @@ export default function HomeScreen() {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const incomingQuery = Array.isArray(params.q) ? params.q[0] : params.q;
+    if (incomingQuery && incomingQuery.trim()) {
+      handleSearch(incomingQuery);
+    }
+  }, [params.q]);
 
   const getDealKey = (item) => item?.id || item?.link || `${item?.platform}-${item?.title}`;
 
@@ -99,11 +118,6 @@ export default function HomeScreen() {
 
     setSavedDeals(nextDeals);
     saveDealsState({ deals: nextDeals, biometricLockEnabled });
-  };
-
-  const handleToggleBiometricLock = (nextValue) => {
-    setBiometricLockEnabled(nextValue);
-    saveDealsState({ deals: savedDeals, biometricLockEnabled: nextValue });
   };
 
   const initApp = async () => {
@@ -187,21 +201,8 @@ export default function HomeScreen() {
       <Header
         savedCount={savedDeals.length}
         biometricLockEnabled={biometricLockEnabled}
-        onOpenSaved={() => setSavedModalVisible((prev) => !prev)}
+        onOpenSaved={() => router.push('/saved')}
       />
-
-      {savedModalVisible ? (
-        <ScrollView style={styles.scrollView}>
-          <SavedDealsSection
-            onClose={() => setSavedModalVisible(false)}
-            savedDeals={savedDeals}
-            onToggleSave={handleToggleSave}
-            biometricLockEnabled={biometricLockEnabled}
-            onToggleBiometricLock={handleToggleBiometricLock}
-          />
-        </ScrollView>
-      ) : (
-        <>
 
       <SearchBar
         value={searchQuery}
@@ -351,8 +352,6 @@ export default function HomeScreen() {
 
         <View style={{ height: 32 }} />
       </ScrollView>
-        </>
-      )}
     </SafeAreaView>
   );
 }
