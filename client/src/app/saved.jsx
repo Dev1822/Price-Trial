@@ -1,61 +1,36 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter } from 'expo-router';
 import Header from '../components/Header';
 import SavedDealsSection from '../components/SavedDealsSection';
-import { loadSavedDealsState, saveDealsState } from '../utils/savedDealsStorage';
+import { getAuthState, subscribeAuth, toggleSavedDeal, updateActiveProfile } from '../components/AuthGate';
 
 export default function SavedDealsScreen() {
   const router = useRouter();
-  const [savedDeals, setSavedDeals] = useState([]);
-  const [biometricLockEnabled, setBiometricLockEnabled] = useState(false);
+  const [auth, setAuth] = useState(getAuthState);
 
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      loadSavedDealsState().then((state) => {
-        if (!active) return;
-        setSavedDeals(state.deals);
-        setBiometricLockEnabled(state.biometricLockEnabled);
-      });
-      return () => {
-        active = false;
-      };
-    }, [])
-  );
+  useEffect(() => subscribeAuth(setAuth), []);
 
-  const getDealKey = (item) => item?.id || item?.link || `${item?.platform}-${item?.title}`;
-
-  const handleToggleSave = (item) => {
-    if (!item) return;
-    const key = getDealKey(item);
-    const existingIndex = savedDeals.findIndex((d) => getDealKey(d) === key);
-
-    const nextDeals =
-      existingIndex >= 0
-        ? savedDeals.filter((_, idx) => idx !== existingIndex)
-        : [{ ...item, savedAt: new Date().toISOString() }, ...savedDeals];
-
-    setSavedDeals(nextDeals);
-    saveDealsState({ deals: nextDeals, biometricLockEnabled });
-  };
-
-  const handleToggleBiometricLock = (nextValue) => {
-    setBiometricLockEnabled(nextValue);
-    saveDealsState({ deals: savedDeals, biometricLockEnabled: nextValue });
-  };
+  const { activeProfile } = auth;
+  const savedDeals = activeProfile?.savedDeals || [];
+  const biometricLockEnabled = activeProfile?.biometricEnabled !== false;
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <Header savedCount={savedDeals.length} biometricLockEnabled={biometricLockEnabled} />
+      <Header
+        savedCount={savedDeals.length}
+        biometricLockEnabled={biometricLockEnabled}
+        profile={activeProfile}
+        onOpenProfile={() => router.push('/profile')}
+      />
       <ScrollView style={styles.scrollView}>
         <SavedDealsSection
           onClose={() => router.back()}
           savedDeals={savedDeals}
-          onToggleSave={handleToggleSave}
+          onToggleSave={toggleSavedDeal}
           biometricLockEnabled={biometricLockEnabled}
-          onToggleBiometricLock={handleToggleBiometricLock}
+          onToggleBiometricLock={(nextValue) => updateActiveProfile({ biometricEnabled: nextValue })}
         />
       </ScrollView>
     </SafeAreaView>
@@ -63,11 +38,6 @@ export default function SavedDealsScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#f8fafc'
-  },
-  scrollView: {
-    flex: 1
-  }
+  safeArea: { flex: 1, backgroundColor: '#f8fafc' },
+  scrollView: { flex: 1 }
 });

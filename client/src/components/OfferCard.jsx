@@ -1,14 +1,36 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity, Linking } from 'react-native';
+import { View, Text, StyleSheet, Image, TouchableOpacity, Linking, Share } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
-import { copyDealToClipboard, shareDeal } from '../utils/dealActions';
 
-const PLATFORM_DOTS = {
-  amazon: '#ea580c',
-  flipkart: '#2563eb',
-  snapdeal: '#dc2626'
-};
+const PLATFORM_DOTS = { amazon: '#ea580c', flipkart: '#2563eb', snapdeal: '#dc2626' };
+
+export async function copyDealToClipboard(item) {
+  if (!item) return false;
+  const price = item.formattedPrice || `₹${Number(item.price || 0).toLocaleString('en-IN')}`;
+  await Clipboard.setStringAsync(item.link || `${item.title} — ${price} on ${item.platform}`);
+  return true;
+}
+
+export async function shareDeal(item) {
+  if (!item) return { shared: false, method: null };
+  const price = item.formattedPrice || `₹${Number(item.price || 0).toLocaleString('en-IN')}`;
+  const summary = [
+    item.title,
+    `Price: ${price} on ${item.platform}`,
+    item.discount > 0 ? `Discount: ${item.discount}% off` : null,
+    item.link || null
+  ].filter(Boolean).join('\n');
+
+  try {
+    const result = await Share.share({ message: summary, title: item.title, url: item.link || undefined });
+    return { shared: result.action === Share.sharedAction, method: 'share' };
+  } catch {
+    await Clipboard.setStringAsync(summary);
+    return { shared: true, method: 'clipboard-fallback' };
+  }
+}
 
 export default function OfferCard({
   item,
@@ -19,8 +41,9 @@ export default function OfferCard({
 }) {
   const router = useRouter();
   const [copied, setCopied] = useState(false);
-
   if (!item) return null;
+
+  const dotColor = PLATFORM_DOTS[item.platform?.toLowerCase()] || '#0f766e';
 
   const handleOpenDetails = () => {
     router.push({
@@ -33,54 +56,32 @@ export default function OfferCard({
     });
   };
 
-  const handleOpenStore = () => {
-    if (item.link) Linking.openURL(item.link);
-  };
-
   const handleCopy = async () => {
-    const success = await copyDealToClipboard(item);
-    if (success) {
+    if (await copyDealToClipboard(item)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
   };
 
-  const handleShare = async () => {
-    await shareDeal(item);
-  };
-
-  const brandDotColor = PLATFORM_DOTS[item.platform?.toLowerCase()] || '#0f766e';
-
   return (
     <View style={[styles.card, isLowestPrice && styles.cardLowest]}>
-      {/* Lowest Price Banner */}
       {isLowestPrice && (
         <View style={styles.topBanner}>
-          <Text style={styles.lowestPriceLabel}>Lowest price</Text>
-          {savingsVsNext && (
-            <Text style={styles.savingsText}>· {savingsVsNext}</Text>
-          )}
+          <Text style={styles.lowestLabel}>Lowest price</Text>
+          {savingsVsNext && <Text style={styles.savingsText}>· {savingsVsNext}</Text>}
         </View>
       )}
 
-      <TouchableOpacity
-        style={styles.cardContent}
-        onPress={handleOpenDetails}
-        activeOpacity={1}
-      >
-        {/* Product Image */}
-        <View style={styles.imageContainer}>
-          <Image
-            source={{ uri: item.image || 'https://via.placeholder.com/120' }}
-            style={styles.thumbnail}
-            resizeMode="contain"
-          />
-        </View>
+      <TouchableOpacity style={styles.cardContent} onPress={handleOpenDetails} activeOpacity={0.9}>
+        <Image
+          source={{ uri: item.image || 'https://via.placeholder.com/120' }}
+          style={styles.thumbnail}
+          resizeMode="contain"
+        />
 
-        {/* Product Info */}
         <View style={styles.body}>
-          <View style={styles.storeHeader}>
-            <View style={[styles.storeDot, { backgroundColor: brandDotColor }]} />
+          <View style={styles.storeRow}>
+            <View style={[styles.dot, { backgroundColor: dotColor }]} />
             <Text style={styles.storeName}>{item.platform}</Text>
             {item.rating && (
               <View style={styles.ratingBox}>
@@ -90,91 +91,49 @@ export default function OfferCard({
             )}
           </View>
 
-          <Text style={styles.title} numberOfLines={2}>
-            {item.title}
-          </Text>
+          <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
 
-          {/* Pricing Row */}
           <View style={styles.priceRow}>
-            <Text style={[styles.priceText, isLowestPrice && styles.priceLowest]}>
+            <Text style={[styles.price, isLowestPrice && { color: '#0f766e' }]}>
               {item.formattedPrice || `₹${Number(item.price).toLocaleString('en-IN')}`}
             </Text>
-            {item.originalPrice && item.originalPrice > item.price && (
+            {item.originalPrice > item.price && (
               <>
-                <Text style={styles.strikethroughPrice}>
+                <Text style={styles.mrp}>
                   {item.formattedOriginalPrice || `₹${Number(item.originalPrice).toLocaleString('en-IN')}`}
                 </Text>
-                {item.discount > 0 && (
-                  <Text style={styles.discountText}>{item.discount}% off</Text>
-                )}
+                {item.discount > 0 && <Text style={styles.discount}>{item.discount}% off</Text>}
               </>
             )}
           </View>
 
-          {item.badge && <Text style={styles.metaText}>{item.badge}</Text>}
+          {item.badge && <Text style={styles.badgeText}>{item.badge}</Text>}
         </View>
 
-        {/* "View" Action Button */}
         <TouchableOpacity
           style={[styles.viewBtn, isLowestPrice && styles.viewBtnLowest]}
-          onPress={handleOpenStore}
-          activeOpacity={1}
+          onPress={() => item.link && Linking.openURL(item.link)}
         >
-          <Text style={[styles.viewBtnText, isLowestPrice && styles.viewBtnTextLowest]}>
-            View
-          </Text>
+          <Text style={[styles.viewBtnText, isLowestPrice && { color: '#ffffff' }]}>View</Text>
         </TouchableOpacity>
       </TouchableOpacity>
 
-      {/* Card Action Footer: Save, Copy Link, Share */}
-      <View style={[styles.actionFooter, { borderTopColor: '#e2e8f0', backgroundColor: '#f1f5f9' }]}>
+      <View style={styles.footer}>
         {onToggleSave && (
-          <TouchableOpacity
-            style={styles.footerAction}
-            onPress={() => onToggleSave(item)}
-            activeOpacity={1}
-            accessibilityLabel={isSaved ? 'Remove from Saved Deals' : 'Save Deal'}
-            accessibilityRole="button"
-          >
-            <Ionicons
-              name={isSaved ? 'bookmark' : 'bookmark-outline'}
-              size={14}
-              color={isSaved ? '#0f766e' : '#475569'}
-            />
-            <Text style={[styles.footerActionText, { color: isSaved ? '#0f766e' : '#475569' }]}>
-              {isSaved ? 'Saved' : 'Save'}
-            </Text>
+          <TouchableOpacity style={styles.footerBtn} onPress={() => onToggleSave(item)}>
+            <Ionicons name={isSaved ? 'bookmark' : 'bookmark-outline'} size={14} color={isSaved ? '#0f766e' : '#475569'} />
+            <Text style={[styles.footerText, isSaved && { color: '#0f766e' }]}>{isSaved ? 'Saved' : 'Save'}</Text>
           </TouchableOpacity>
         )}
 
-        <TouchableOpacity
-          style={styles.footerAction}
-          onPress={handleCopy}
-          activeOpacity={1}
-          accessibilityLabel="Copy deal link"
-          accessibilityRole="button"
-        >
-          <Ionicons
-            name={copied ? 'checkmark-outline' : 'copy-outline'}
-            size={14}
-            color={copied ? '#15803d' : '#475569'}
-          />
-          <Text style={[styles.footerActionText, { color: copied ? '#15803d' : '#475569' }]}>
-            {copied ? 'Copied' : 'Copy link'}
-          </Text>
+        <TouchableOpacity style={styles.footerBtn} onPress={handleCopy}>
+          <Ionicons name={copied ? 'checkmark-outline' : 'copy-outline'} size={14} color={copied ? '#15803d' : '#475569'} />
+          <Text style={[styles.footerText, copied && { color: '#15803d' }]}>{copied ? 'Copied' : 'Copy link'}</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.footerAction}
-          onPress={handleShare}
-          activeOpacity={1}
-          accessibilityLabel="Share deal"
-          accessibilityRole="button"
-        >
+        <TouchableOpacity style={styles.footerBtn} onPress={() => shareDeal(item)}>
           <Ionicons name="share-social-outline" size={14} color="#475569" />
-          <Text style={[styles.footerActionText, { color: '#475569' }]}>
-            Share
-          </Text>
+          <Text style={styles.footerText}>Share</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -182,167 +141,29 @@ export default function OfferCard({
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: 16,
-    marginBottom: 10,
-    backgroundColor: '#ffffff',
-    borderColor: '#e2e8f0',
-    borderWidth: 1,
-    borderRadius: 12,
-    overflow: 'hidden'
-  },
-  cardLowest: {
-    borderColor: '#94a3b8'
-  },
-  topBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    backgroundColor: '#f1f5f9',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#e2e8f0'
-  },
-  lowestPriceLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#0f766e',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4
-  },
-  savingsText: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: '#475569'
-  },
-  cardContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    gap: 12
-  },
-  imageContainer: {
-    width: 72,
-    height: 72,
-    backgroundColor: '#ffffff',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#e2e8f0',
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 4
-  },
-  thumbnail: {
-    width: '100%',
-    height: '100%'
-  },
-  body: {
-    flex: 1,
-    justifyContent: 'center'
-  },
-  storeHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 2
-  },
-  storeDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3
-  },
-  storeName: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#475569'
-  },
-  ratingBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    marginLeft: 4
-  },
-  ratingText: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: '#475569'
-  },
-  title: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: '#0f172a',
-    lineHeight: 18,
-    marginBottom: 4
-  },
-  priceRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6,
-    marginBottom: 2
-  },
-  priceText: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#0f172a'
-  },
-  priceLowest: {
-    color: '#0f766e'
-  },
-  strikethroughPrice: {
-    fontSize: 13,
-    color: '#64748b',
-    textDecorationLine: 'line-through'
-  },
-  discountText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#15803d'
-  },
-  metaText: {
-    fontSize: 11,
-    fontWeight: '400',
-    color: '#64748b'
-  },
-  viewBtn: {
-    minWidth: 52,
-    height: 38,
-    paddingHorizontal: 12,
-    backgroundColor: '#f1f5f9',
-    borderColor: '#e2e8f0',
-    borderWidth: 1,
-    borderRadius: 4,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  viewBtnLowest: {
-    backgroundColor: '#0f766e',
-    borderColor: '#0f766e'
-  },
-  viewBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#0f172a'
-  },
-  viewBtnTextLowest: {
-    color: '#ffffff'
-  },
-  actionFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 8,
-    paddingHorizontal: 12
-  },
-  footerAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginRight: 16,
-    paddingVertical: 2
-  },
-  footerActionText: {
-    fontSize: 12,
-    fontWeight: '500'
-  }
+  card: { marginHorizontal: 16, marginBottom: 10, backgroundColor: '#ffffff', borderColor: '#e2e8f0', borderWidth: 1, borderRadius: 12, overflow: 'hidden' },
+  cardLowest: { borderColor: '#0f766e' },
+  topBanner: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: '#f0fdfa', borderBottomWidth: 1, borderBottomColor: '#ccfbf1' },
+  lowestLabel: { fontSize: 11, fontWeight: '700', color: '#0f766e', textTransform: 'uppercase' },
+  savingsText: { fontSize: 11, color: '#0f766e' },
+  cardContent: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10 },
+  thumbnail: { width: 64, height: 64, backgroundColor: '#f8fafc', borderRadius: 8 },
+  body: { flex: 1, gap: 4 },
+  storeRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  dot: { width: 7, height: 7, borderRadius: 3.5 },
+  storeName: { fontSize: 11, fontWeight: '600', color: '#475569' },
+  ratingBox: { flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: 4 },
+  ratingText: { fontSize: 11, fontWeight: '600', color: '#334155' },
+  title: { fontSize: 13, fontWeight: '600', color: '#0f172a', lineHeight: 18 },
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  price: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  mrp: { fontSize: 12, color: '#94a3b8', textDecorationLine: 'line-through' },
+  discount: { fontSize: 11, fontWeight: '700', color: '#15803d' },
+  badgeText: { fontSize: 11, color: '#64748b' },
+  viewBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#f8fafc' },
+  viewBtnLowest: { backgroundColor: '#0f766e', borderColor: '#0f766e' },
+  viewBtnText: { fontSize: 12, fontWeight: '700', color: '#0f172a' },
+  footer: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#e2e8f0', backgroundColor: '#f8fafc' },
+  footerBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9 },
+  footerText: { fontSize: 12, fontWeight: '600', color: '#475569' }
 });
